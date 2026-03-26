@@ -32,3 +32,8 @@ type PushViewMsg struct {
 
 // PopViewMsg tells the root model to pop the current view.
 type PopViewMsg struct{}
+
+// RegionChangedMsg is sent when the user selects a new region (profile unchanged).
+type RegionChangedMsg struct {
+	Region string
+}

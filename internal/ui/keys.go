@@ -10,6 +10,7 @@ type keyMap struct {
 	Quit       key.Binding
 	Palette    key.Binding
 	Profile    key.Binding
+	Region     key.Binding
 	ToggleJSON key.Binding
 	Filter     key.Binding
 	Help       key.Binding
@@ -20,6 +21,7 @@ var globalKeys = keyMap{
 	Quit:    key.NewBinding(key.WithKeys("ctrl+c", "q"), key.WithHelp("q", "quit")),
 	Palette: key.NewBinding(key.WithKeys(":"),           key.WithHelp(":", "command")),
 	Profile: key.NewBinding(key.WithKeys("p"),           key.WithHelp("p", "profile")),
+	Region:  key.NewBinding(key.WithKeys("r"),           key.WithHelp("r", "region")),
 	Back:    key.NewBinding(key.WithKeys("esc"),         key.WithHelp("esc", "back")),
 	Help:    key.NewBinding(key.WithKeys("?"),           key.WithHelp("?", "help")),
 }

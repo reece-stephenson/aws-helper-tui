@@ -24,6 +24,7 @@ func (sb statusBar) View() string {
 		helpKeyStyle.Render("/") + helpDescStyle.Render(" filter"),
 		helpKeyStyle.Render(":") + helpDescStyle.Render(" cmd"),
 		helpKeyStyle.Render("p") + helpDescStyle.Render(" profile"),
+		helpKeyStyle.Render("r") + helpDescStyle.Render(" region"),
 		helpKeyStyle.Render("esc") + helpDescStyle.Render(" back"),
 		helpKeyStyle.Render("q") + helpDescStyle.Render(" quit"),
 	}

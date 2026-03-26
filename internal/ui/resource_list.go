@@ -87,7 +87,9 @@ func makeView(provider aws.ResourceProvider, client *aws.ClientFactory, parentID
 	}
 }
 
-func (v *ResourceListView) ID() string { return v.id }
+func (v *ResourceListView) ID() string       { return v.id }
+func (v *ResourceListView) HandlesEsc() bool { return v.filterMode }
+func (v *ResourceListView) CapturesInput() bool { return v.filterMode }
 
 func (v *ResourceListView) Title() string {
 	name := strings.ToUpper(v.provider.Name())
@@ -237,7 +239,7 @@ func (v *ResourceListView) applyFilter() {
 	if q == "" {
 		v.filtered = v.resources
 	} else {
-		v.filtered = v.filtered[:0]
+		v.filtered = nil
 		for _, r := range v.resources {
 			if strings.Contains(strings.ToLower(r.Name), q) ||
 				strings.Contains(strings.ToLower(r.ID), q) {

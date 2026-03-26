@@ -98,6 +98,19 @@ func (m RootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Batch(cmds...)
 
+	// ── Region switch ────────────────────────────────────────────────────────
+	case RegionChangedMsg:
+		m.stack.pop() // pop RegionSwitcherView
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		_ = m.client.SwitchProfile(ctx, m.client.Profile(), msg.Region)
+		if v := m.stack.peek(); v != nil {
+			newV, cmd := v.Update(msg)
+			m.stack.replaceTop(newV)
+			cmds = append(cmds, cmd)
+		}
+		return m, tea.Batch(cmds...)
+
 	// ── Service navigation ───────────────────────────────────────────────────
 	case NavigateMsg:
 		m.showPalette = false
@@ -125,6 +138,20 @@ func (m RootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Batch(cmds...)
 		}
 
+		// If the active view is capturing input (e.g. filter mode), delegate
+		// all keys to it directly — except quit which should always work.
+		type inputCapture interface{ CapturesInput() bool }
+		if v := m.stack.peek(); v != nil {
+			if ic, ok := v.(inputCapture); ok && ic.CapturesInput() {
+				if msg.Type == tea.KeyCtrlC {
+					return m, tea.Quit
+				}
+				newV, cmd := v.Update(msg)
+				m.stack.replaceTop(newV)
+				return m, tea.Batch(append(cmds, cmd)...)
+			}
+		}
+
 		switch {
 		case key.Matches(msg, globalKeys.Quit):
 			return m, tea.Quit
@@ -142,7 +169,24 @@ func (m RootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.stack.push(pv)
 			return m, nil
 
+		case key.Matches(msg, globalKeys.Region):
+			rv := NewRegionSwitcherView(m.client.Region())
+			if m.width > 0 {
+				rv.Update(tea.WindowSizeMsg{Width: m.width, Height: m.height}) //nolint
+			}
+			m.stack.push(rv)
+			return m, nil
+
 		case key.Matches(msg, globalKeys.Back):
+			// Let the active view consume Esc first (e.g. to exit filter mode).
+			type escHandler interface{ HandlesEsc() bool }
+			if v := m.stack.peek(); v != nil {
+				if h, ok := v.(escHandler); ok && h.HandlesEsc() {
+					newV, cmd := v.Update(msg)
+					m.stack.replaceTop(newV)
+					return m, tea.Batch(append(cmds, cmd)...)
+				}
+			}
 			if m.stack.depth() > 1 {
 				m.stack.pop()
 			}
