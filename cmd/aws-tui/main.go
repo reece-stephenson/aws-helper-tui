@@ -16,7 +16,9 @@ import (
 )
 
 func main() {
-	profiles, err := aws.LoadProfiles()
+	ctx := context.Background()
+
+	profiles, err := aws.LoadProfiles(ctx)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to load AWS profiles: %v\n", err)
 		os.Exit(1)
@@ -24,7 +26,7 @@ func main() {
 
 	profile := profiles[0]
 
-	client, err := aws.NewClientFactory(context.Background(), profile.Name, profile.Region)
+	client, err := aws.NewClientFactory(ctx, profile.Name, profile.Region)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to create AWS client: %v\n", err)
 		os.Exit(1)

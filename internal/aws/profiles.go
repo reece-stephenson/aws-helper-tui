@@ -2,59 +2,39 @@ package aws
 
 import (
 	"bufio"
+	"context"
 	"os"
-	"path/filepath"
 	"strings"
+
+	"github.com/aws/aws-sdk-go-v2/config"
 )
 
-// Profile represents an AWS named profile from ~/.aws/config.
+// Profile represents an AWS named profile.
 type Profile struct {
 	Name   string
 	Region string
 }
 
-// LoadProfiles parses ~/.aws/config and returns all defined profiles.
-func LoadProfiles() ([]Profile, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
+// LoadProfiles discovers all profiles from the AWS config files and loads their
+// configuration via the SDK.
+func LoadProfiles(ctx context.Context) ([]Profile, error) {
+	names := discoverProfileNames()
+	if len(names) == 0 {
 		return defaultProfiles(), nil
 	}
-	f, err := os.Open(filepath.Join(home, ".aws", "config"))
-	if err != nil {
-		return defaultProfiles(), nil
-	}
-	defer f.Close()
 
 	var profiles []Profile
-	var current *Profile
-
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" || line[0] == '#' || line[0] == ';' {
+	for _, name := range names {
+		sc, err := config.LoadSharedConfigProfile(ctx, name)
+		if err != nil {
+			profiles = append(profiles, Profile{Name: name, Region: "us-east-1"})
 			continue
 		}
-		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
-			if current != nil {
-				profiles = append(profiles, *current)
-			}
-			section := line[1 : len(line)-1]
-			name := strings.TrimPrefix(section, "profile ")
-			current = &Profile{Name: name, Region: "us-east-1"}
-			continue
+		region := sc.Region
+		if region == "" {
+			region = "us-east-1"
 		}
-		if current == nil {
-			continue
-		}
-		if k, v, ok := parseKV(line); ok && k == "region" {
-			current.Region = v
-		}
-	}
-	if current != nil {
-		profiles = append(profiles, *current)
-	}
-	if err := scanner.Err(); err != nil {
-		return nil, err
+		profiles = append(profiles, Profile{Name: name, Region: region})
 	}
 	if len(profiles) == 0 {
 		return defaultProfiles(), nil
@@ -62,12 +42,39 @@ func LoadProfiles() ([]Profile, error) {
 	return profiles, nil
 }
 
-func parseKV(line string) (string, string, bool) {
-	parts := strings.SplitN(line, "=", 2)
-	if len(parts) != 2 {
-		return "", "", false
+// discoverProfileNames reads the AWS config and credentials file headers to
+// collect all defined profile names. The SDK is used to resolve the actual
+// file paths, respecting AWS_CONFIG_FILE and AWS_SHARED_CREDENTIALS_FILE env vars.
+func discoverProfileNames() []string {
+	files := []string{
+		config.DefaultSharedConfigFilename(),
+		config.DefaultSharedCredentialsFilename(),
 	}
-	return strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1]), true
+
+	seen := map[string]bool{}
+	var names []string
+
+	for _, path := range files {
+		f, err := os.Open(path)
+		if err != nil {
+			continue
+		}
+		scanner := bufio.NewScanner(f)
+		for scanner.Scan() {
+			line := strings.TrimSpace(scanner.Text())
+			if !strings.HasPrefix(line, "[") || !strings.HasSuffix(line, "]") {
+				continue
+			}
+			section := line[1 : len(line)-1]
+			name := strings.TrimPrefix(section, "profile ")
+			if !seen[name] {
+				seen[name] = true
+				names = append(names, name)
+			}
+		}
+		f.Close()
+	}
+	return names
 }
 
 func defaultProfiles() []Profile {
