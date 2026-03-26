@@ -1,12 +1,11 @@
 package aws
 
 import (
-	"bufio"
 	"context"
-	"os"
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/config"
+	"gopkg.in/ini.v1"
 )
 
 // Profile represents an AWS named profile.
@@ -42,9 +41,9 @@ func LoadProfiles(ctx context.Context) ([]Profile, error) {
 	return profiles, nil
 }
 
-// discoverProfileNames reads the AWS config and credentials file headers to
-// collect all defined profile names. The SDK is used to resolve the actual
-// file paths, respecting AWS_CONFIG_FILE and AWS_SHARED_CREDENTIALS_FILE env vars.
+// discoverProfileNames parses the AWS config and credentials files to collect
+// all defined profile names. The SDK resolves the actual file paths, respecting
+// AWS_CONFIG_FILE and AWS_SHARED_CREDENTIALS_FILE env vars.
 func discoverProfileNames() []string {
 	files := []string{
 		config.DefaultSharedConfigFilename(),
@@ -55,24 +54,20 @@ func discoverProfileNames() []string {
 	var names []string
 
 	for _, path := range files {
-		f, err := os.Open(path)
+		f, err := ini.LoadSources(ini.LoadOptions{IgnoreInlineComment: true}, path)
 		if err != nil {
 			continue
 		}
-		scanner := bufio.NewScanner(f)
-		for scanner.Scan() {
-			line := strings.TrimSpace(scanner.Text())
-			if !strings.HasPrefix(line, "[") || !strings.HasSuffix(line, "]") {
+		for _, section := range f.Sections() {
+			name := strings.TrimPrefix(section.Name(), "profile ")
+			if name == ini.DefaultSection {
 				continue
 			}
-			section := line[1 : len(line)-1]
-			name := strings.TrimPrefix(section, "profile ")
 			if !seen[name] {
 				seen[name] = true
 				names = append(names, name)
 			}
 		}
-		f.Close()
 	}
 	return names
 }
